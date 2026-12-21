@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using System;
-using System.Linq;
 using Soenneker.Extensions.ValueTask;
 using System.Threading;
 using Soenneker.Extensions.String;
@@ -20,16 +19,13 @@ namespace Soenneker.Instantly.Analytics;
 public sealed class InstantlyAnalyticsUtil : IInstantlyAnalyticsUtil
 {
     private readonly IInstantlyOpenApiClientUtil _instantlyOpenApiClientUtil;
-    private readonly ILogger<InstantlyAnalyticsUtil> _logger;
-
-    private readonly bool _log;
-
     public InstantlyAnalyticsUtil(IInstantlyOpenApiClientUtil instantlyOpenApiClientUtil,
         ILogger<InstantlyAnalyticsUtil> logger, IConfiguration config)
     {
         _instantlyOpenApiClientUtil = instantlyOpenApiClientUtil;
-        _logger = logger;
-        _log = config.GetValue<bool>("Instantly:LogEnabled");
+        // Preserve configuration validation without retaining unused logging state.
+        if (!bool.TryParse(config["Instantly:LogEnabled"], out _))
+            _ = config.GetValue<bool>("Instantly:LogEnabled");
     }
 
     public async ValueTask<GetCampaignAnalytics200ResponseSchemaItem?> GetCampaignCount(string campaignId,
@@ -38,7 +34,7 @@ public sealed class InstantlyAnalyticsUtil : IInstantlyAnalyticsUtil
         List<GetCampaignAnalytics200ResponseSchemaItem>? response =
             await FetchCampaignCounts(campaignId, startAt, endAt, cancellationToken).NoSync();
 
-        return response?.FirstOrDefault();
+        return response is { Count: > 0 } ? response[0] : null;
     }
 
     public ValueTask<List<GetCampaignAnalytics200ResponseSchemaItem>?> GetCampaignsCounts(DateTimeOffset startAt,
@@ -53,15 +49,14 @@ public sealed class InstantlyAnalyticsUtil : IInstantlyAnalyticsUtil
     {
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
-        return await new ValueTask<List<GetCampaignAnalytics200ResponseSchemaItem>?>(
-            client.Api.V2.Campaigns.Analytics.GetAsync(config =>
-            {
-                config.QueryParameters.StartDate = startAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                if (endAt != null)
-                    config.QueryParameters.EndDate = endAt.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                if (!campaignId.IsNullOrEmpty())
-                    config.QueryParameters.Id = campaignId;
-            }, cancellationToken)).NoSync();
+        return await client.Api.V2.Campaigns.Analytics.GetAsync(config =>
+        {
+            config.QueryParameters.StartDate = DateOnly.FromDateTime(startAt.DateTime).ToString("O", CultureInfo.InvariantCulture);
+            if (endAt != null)
+                config.QueryParameters.EndDate = DateOnly.FromDateTime(endAt.Value.DateTime).ToString("O", CultureInfo.InvariantCulture);
+            if (!campaignId.IsNullOrEmpty())
+                config.QueryParameters.Id = campaignId;
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<GetCampaignAnalyticsOverview200Response?> GetCampaignSummary(string campaignId,
@@ -69,10 +64,9 @@ public sealed class InstantlyAnalyticsUtil : IInstantlyAnalyticsUtil
     {
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
-        return await new ValueTask<GetCampaignAnalyticsOverview200Response?>(
-            client.Api.V2.Campaigns.Analytics.Overview.GetAsync(config =>
-            {
-                config.QueryParameters.Id = campaignId;
-            }, cancellationToken)).NoSync();
+        return await client.Api.V2.Campaigns.Analytics.Overview.GetAsync(config =>
+        {
+            config.QueryParameters.Id = campaignId;
+        }, cancellationToken).ConfigureAwait(false);
     }
 }
