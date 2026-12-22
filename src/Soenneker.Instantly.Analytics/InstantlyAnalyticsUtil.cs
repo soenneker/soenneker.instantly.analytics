@@ -24,8 +24,7 @@ public sealed class InstantlyAnalyticsUtil : IInstantlyAnalyticsUtil
     {
         _instantlyOpenApiClientUtil = instantlyOpenApiClientUtil;
         // Preserve configuration validation without retaining unused logging state.
-        if (!bool.TryParse(config["Instantly:LogEnabled"], out _))
-            _ = config.GetValue<bool>("Instantly:LogEnabled");
+        _ = config.GetValue<bool>("Instantly:LogEnabled");
     }
 
     public async ValueTask<GetCampaignAnalytics200ResponseSchemaItem?> GetCampaignCount(string campaignId,
